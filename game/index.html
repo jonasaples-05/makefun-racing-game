@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sunset Sprint — Sirkuit Senja</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d1526;
+    color: #f2f5ff;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px;
+  }
+  h1 { font-size: 22px; letter-spacing: 1px; margin-bottom: 2px; }
+  h1 span { color: #ffb02e; }
+  .sub { color: #9fb0d0; font-size: 13px; margin-bottom: 10px; }
+  #wrap { position: relative; width: min(960px, 100%); }
+  canvas#game {
+    width: 100%; display: block; border-radius: 12px;
+    background: #2e7d32;
+    box-shadow: 0 8px 30px rgba(0,0,0,.55);
+    border: 2px solid #26324d;
+  }
+  #hud {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; gap: 8px;
+    pointer-events: none; font-weight: 700;
+  }
+  .pill {
+    background: rgba(10,16,32,.78); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 10px; padding: 7px 12px; font-size: 14px; line-height: 1.25;
+  }
+  .pill small { display: block; font-size: 10px; color: #9fb0d0; font-weight: 600; letter-spacing: 1px; }
+  .pill .big { font-size: 20px; color: #ffd34d; }
+  #minimap {
+    position: absolute; right: 10px; bottom: 10px;
+    background: rgba(10,16,32,.78); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 10px;
+  }
+  #msg {
+    position: absolute; left: 50%; top: 42%; transform: translate(-50%,-50%);
+    font-size: 64px; font-weight: 900; color: #fff;
+    text-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 24px rgba(255,176,46,.7);
+    pointer-events: none; display: none;
+  }
+  .overlay {
+    position: absolute; inset: 0; border-radius: 12px;
+    background: rgba(8,12,26,.82);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 20px; gap: 10px;
+  }
+  .overlay h2 { font-size: 30px; }
+  .overlay p { color: #c6d2ea; font-size: 14px; max-width: 560px; line-height: 1.55; }
+  .overlay .keys { font-size: 13px; background: rgba(255,255,255,.08); border-radius: 8px; padding: 10px 14px; line-height: 1.8; }
+  .overlay .keys b { color: #ffd34d; }
+  button {
+    background: #ffb02e; color: #231600; border: none; border-radius: 10px;
+    padding: 12px 26px; font-size: 16px; font-weight: 800; cursor: pointer;
+  }
+  button:hover { background: #ffc95e; }
+  button.secondary { background: transparent; color: #ffd34d; border: 2px solid #ffb02e; }
+  #touch {
+    display: none; margin-top: 10px; gap: 8px; flex-wrap: wrap; justify-content: center;
+  }
+  #touch button { padding: 12px 18px; font-size: 15px; }
+  @media (pointer: coarse) { #touch { display: flex; } }
+  .foot { color: #7d8dab; font-size: 12px; margin-top: 10px; text-align: center; }
+</style>
+</head>
+<body>
+<h1>🌇 SUNSET <span>SPRINT</span> — Sirkuit Senja</h1>
+<p class="sub">Balapan 3 lap mengelilingi Sirkuit Senja. Kalahkan 3 rival, jaga kecepatan di aspal, dan rebut garis finis!</p>
+
+<div id="wrap">
+  <canvas id="game" width="960" height="600"></canvas>
+  <div id="hud">
+    <div class="pill"><small>KECEPATAN</small><span class="big" id="speed">0</span> km/h</div>
+    <div class="pill"><small>LAP</small><span class="big" id="lap">1/3</span></div>
+    <div class="pill"><small>POSISI</small><span class="big" id="pos">4th</span></div>
+    <div class="pill"><small>WAKTU</small><span class="big" id="time">0:00.0</span></div>
+    <div class="pill"><small>BOOST</small><span class="big" id="boost">100%</span></div>
+  </div>
+  <canvas id="minimap" width="150" height="96"></canvas>
+  <div id="msg"></div>
+
+  <div class="overlay" id="menu">
+    <h2>🏁 Sunset Sprint</h2>
+    <p>Balapan top-down orisinal di Sirkuit Senja: trek aspal dengan tikungan tajam,
+    rumput yang memperlambat mobil, 3 rival AI, dan boost terbatas. Selesaikan 3 lap secepat mungkin!</p>
+    <div class="keys">
+      <b>↑ / W</b> gas &nbsp;•&nbsp; <b>↓ / S</b> rem / mundur &nbsp;•&nbsp; <b>← → / A D</b> belok<br>
+      <b>Spasi</b> boost &nbsp;•&nbsp; <b>P</b> jeda &nbsp;•&nbsp; <b>R</b> ulangi &nbsp;•&nbsp; <b>M</b> suara
+    </div>
+    <button id="startBtn">Mulai Balapan</button>
+    <p style="font-size:12px">Tidak butuh internet. Semua gambar &amp; suara dibuat oleh kode game ini.</p>
+  </div>
+
+  <div class="overlay" id="finish" style="display:none">
+    <h2 id="finishTitle">🏆 Balapan Selesai!</h2>
+    <p id="finishStats"></p>
+    <button id="againBtn">Balapan Lagi (R)</button>
+    <button class="secondary" id="menuBtn">Kembali ke Menu</button>
+  </div>
+
+  <div class="overlay" id="pause" style="display:none">
+    <h2>⏸ Jeda</h2>
+    <p>Tekan P untuk lanjut, atau R untuk mengulang dari awal.</p>
+    <button id="resumeBtn">Lanjut (P)</button>
+  </div>
+</div>
+
+<div id="touch">
+  <button data-k="left">◀</button>
+  <button data-k="up">▲ GAS</button>
+  <button data-k="down">▼ REM</button>
+  <button data-k="right">▶</button>
+  <button data-k="boost">⚡ BOOST</button>
+</div>
+<p class="foot">Sunset Sprint — game orisinal karya agen untuk bounty make.fun “Make the best racing game”. Lisensi MIT.</p>
+
+<script>
+"use strict";
+/* ============================================================
+   SUNSET SPRINT — Sirkuit Senja
+   Game balap top-down orisinal, satu file, tanpa jaringan.
+   ============================================================ */
+const cv = document.getElementById("game");
+const ctx = cv.getContext("2d");
+const W = 960, H = 600;
+const TOTAL_LAPS = 3;
+const TRACK_HALF = 48;      // setengah lebar trek (px)
+const CAR_R = 11;
+
+/* ---------- Trek: garis tengah (Catmull-Rom) ---------- */
+const CTRL = [
+  [480, 92], [700, 96], [845, 168], [872, 298], [828, 428],
+  [700, 508], [480, 514], [262, 504], [128, 428], [96, 300],
+  [142, 176], [300, 100]
+];
+function catmull(p0, p1, p2, p3, t) {
+  const t2 = t * t, t3 = t2 * t;
+  return 0.5 * ((2 * p1) + (-p0 + p2) * t +
+    (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+}
+const PTS = []; // {x, y, a} — a = arah tangen
+(function buildTrack() {
+  const n = CTRL.length;
+  for (let i = 0; i < n; i++) {
+    const p0 = CTRL[(i - 1 + n) % n], p1 = CTRL[i],
+          p2 = CTRL[(i + 1) % n], p3 = CTRL[(i + 2) % n];
+    for (let s = 0; s < 40; s++) {
+      const t = s / 40;
+      PTS.push({ x: catmull(p0[0], p1[0], p2[0], p3[0], t),
+                 y: catmull(p0[1], p1[1], p2[1], p3[1], t), a: 0 });
+    }
+  }
+  for (let i = 0; i < PTS.length; i++) {
+    const a = PTS[i], b = PTS[(i + 1) % PTS.length];
+    a.a = Math.atan2(b.y - a.y, b.x - a.x);
+  }
+})();
+const N = PTS.length;                 // jumlah sampel trek
+const GATES = [0, 1, 2, 3, 4, 5, 6, 7].map(k => Math.floor(N * k / 8));
+// Panjang trek & jarak antar sampel (untuk kecepatan AI yang akurat)
+let TRACK_LEN = 0;
+for (let i = 0; i < N; i++) {
+  const a = PTS[i], b = PTS[(i + 1) % N];
+  TRACK_LEN += Math.hypot(b.x - a.x, b.y - a.y);
+}
+const SPACING = TRACK_LEN / N;
+
+function nearestIdx(x, y, hint) {
+  // Cari sampel trek terdekat; mulai dari tebakan terakhir agar cepat.
+  let best = hint, bestD = Infinity;
+  for (let d = -60; d <= 60; d++) {
+    const i = (hint + d + N) % N;
+    const dx = PTS[i].x - x, dy = PTS[i].y - y, dd = dx * dx + dy * dy;
+    if (dd < bestD) { bestD = dd; best = i; }
+  }
+  // Kalau masih jauh, pindai semua (mis. setelah tabrakan).
+  if (bestD > 120 * 120) {
+    for (let i = 0; i < N; i++) {
+      const dx = PTS[i].x - x, dy = PTS[i].y - y, dd = dx * dx + dy * dy;
+      if (dd < bestD) { bestD = dd; best = i; }
+    }
+  }
+  return { idx: best, dist: Math.sqrt(bestD) };
+}
+
+/* ---------- State ---------- */
+const COLORS = ["#ffb02e", "#e74c3c", "#3498db", "#2ecc71"];
+const NAMES  = ["KAMU", "Rival • Vega", "Rival • Milo", "Rival • Kira"];
+let cars = [], state = "menu", paused = false;
+let raceTime = 0, countdown = 0, countStep = -1, bestLap = null, lapStart = 0;
+let particles = [], muted = false, raceFinished = false;
+
+function makeCar(i) {
+  const startIdx = (N - 10 - i * 9 + N) % N;
+  const p = PTS[startIdx];
+  const off = (i === 0 ? -20 : (i % 2 === 0 ? 18 : -18));
+  const px = -Math.sin(p.a), py = Math.cos(p.a); // normal kiri
+  return {
+    i, name: NAMES[i], color: COLORS[i],
+    x: p.x + px * off, y: p.y + py * off, a: p.a,
+    speed: 0, idx: startIdx, dist: 0,
+    lap: 1, gate: 1, progress: startIdx, finished: false, finishTime: 0,
+    offTrack: false, boost: 100, ai: i !== 0,
+    aiSpeed: 205 + (i * 7) - (i === 3 ? 14 : 0),
+    lateral: (i - 1.5) * 14, aiIdx: startIdx, wobble: Math.random() * 6.28
+  };
+}
+function resetRace() {
+  cars = [0, 1, 2, 3].map(makeCar);
+  raceTime = 0; bestLap = null; lapStart = 0;
+  particles = []; raceFinished = false; paused = false;
+  countdown = 3.999; countStep = 4;
+  document.getElementById("finish").style.display = "none";
+  document.getElementById("pause").style.display = "none";
+  document.getElementById("menu").style.display = "none";
+  showMsg("3");
+  state = "countdown";
+}
+
+/* ---------- Suara (WebAudio, dibuat di kode — tanpa file) ---------- */
+let AC = null, engOsc = null, engGain = null;
+function audioInit() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      engOsc = AC.createOscillator(); engOsc.type = "sawtooth";
+      engGain = AC.createGain(); engGain.gain.value = 0;
+      const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 700;
+      engOsc.connect(f); f.connect(engGain); engGain.connect(AC.destination);
+      engOsc.start();
+    }
+    if (AC.state === "suspended") AC.resume();
+  } catch (e) { /* suara opsional; game tetap jalan */ }
+}
+function beep(freq, dur, vol) {
+  if (!AC || muted) return;
+  try {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.15, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(); o.stop(AC.currentTime + dur);
+  } catch (e) {}
+}
+function engineSound(speed, boosting) {
+  if (!AC || !engGain) return;
+  const target = (muted || state !== "racing") ? 0 : 0.02 + (speed / 340) * 0.05 + (boosting ? 0.02 : 0);
+  engGain.gain.value += (target - engGain.gain.value) * 0.1;
+  if (engOsc) engOsc.frequency.value = 55 + speed * 0.55 + (boosting ? 40 : 0);
+}
+
+/* ---------- Input ---------- */
+const keys = {};
+const KEYMAP = { ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down",
+  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
+  Space: "boost" };
+window.addEventListener("keydown", e => {
+  if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; e.preventDefault(); }
+  if (e.code === "KeyR") { if (state !== "menu") resetRace(); }
+  if (e.code === "KeyP" || e.code === "Escape") togglePause();
+  if (e.code === "KeyM") { muted = !muted; }
+  if (e.code === "Enter" && state === "menu") startRace();
+  audioInit();
+});
+window.addEventListener("keyup", e => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; });
+document.querySelectorAll("#touch button").forEach(b => {
+  const k = b.dataset.k;
+  const on = e => { e.preventDefault(); keys[k] = true; audioInit(); };
+  const off = e => { e.preventDefault(); keys[k] = false; };
+  b.addEventListener("pointerdown", on);
+  b.addEventListener("pointerup", off);
+  b.addEventListener("pointerleave", off);
+});
+document.getElementById("startBtn").addEventListener("click", startRace);
+document.getElementById("againBtn").addEventListener("click", resetRace);
+document.getElementById("menuBtn").addEventListener("click", () => {
+  state = "menu";
+  document.getElementById("finish").style.display = "none";
+  document.getElementById("menu").style.display = "flex";
+});
+document.getElementById("resumeBtn").addEventListener("click", togglePause);
+function startRace() { audioInit(); resetRace(); }
+function togglePause() {
+  if (state !== "racing" && !paused) return;
+  paused = !paused;
+  document.getElementById("pause").style.display = paused ? "flex" : "none";
+}
+
+/* ---------- Fisika pemain ---------- */
+function stepPlayer(c, dt) {
+  const boosting = keys.boost && c.boost > 1 && c.speed > 40 && !c.offTrack;
+  if (boosting) c.boost = Math.max(0, c.boost - 42 * dt);
+  else c.boost = Math.min(100, c.boost + 9 * dt);
+
+  const maxSpd = c.offTrack ? 95 : (boosting ? 380 : 320);
+  const accel = c.offTrack ? 120 : (boosting ? 320 : 230);
+  if (keys.up) c.speed += accel * dt;
+  if (keys.down) c.speed -= (c.speed > 0 ? 340 : 130) * dt;
+  if (!keys.up && !keys.down) c.speed -= Math.sign(c.speed) * 60 * dt;
+  if (c.offTrack) c.speed -= c.speed * 0.9 * dt; // rumput menyeret (proporsional: masih bisa merangkak kembali)
+  c.speed = Math.max(-90, Math.min(maxSpd, c.speed));
+
+  const steer = (keys.left ? -1 : 0) + (keys.right ? 1 : 0);
+  const spdF = Math.min(1, Math.abs(c.speed) / 160);
+  c.a += steer * 2.5 * spdF * Math.sign(c.speed || 1) * dt;
+  c.x += Math.cos(c.a) * c.speed * dt;
+  c.y += Math.sin(c.a) * c.speed * dt;
+
+  // Skid saat belok tajam
+  if (Math.abs(steer) && Math.abs(c.speed) > 200 && Math.random() < 0.5) {
+    particles.push({ x: c.x, y: c.y, life: 0.35, max: 0.35, r: 3 });
+  }
+  if (boosting) {
+    particles.push({ x: c.x - Math.cos(c.a) * 16, y: c.y - Math.sin(c.a) * 16,
+      life: 0.25, max: 0.25, r: 5, flame: true });
+  }
+  return boosting;
+}
+
+/* ---------- Rival AI: mengikuti garis trek ---------- */
+function stepAI(c, dt) {
+  const me = cars[0];
+  // Rubber-band ringan: tertinggal → sedikit lebih cepat, memimpin → sedikit pelan
+  const gap = me.progress - c.progress;
+  let target = c.aiSpeed * (gap > 400 ? 1.1 : gap < -400 ? 0.93 : 1);
+  // Pelan di tikungan: lihat perubahan arah di depan
+  const ahead = PTS[(c.aiIdx + 26) % N];
+  const turn = Math.abs(((ahead.a - PTS[c.aiIdx].a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+  target *= (1 - Math.min(0.3, turn * 0.35));
+  c.speed += (target - c.speed) * Math.min(1, 1.2 * dt);
+  c.aiFloat = (c.aiFloat === undefined ? c.aiIdx : c.aiFloat) + (c.speed * dt) / SPACING;
+  c.aiIdx = Math.floor(c.aiFloat) % N;
+  const p = PTS[c.aiIdx];
+  const wob = Math.sin(raceTime * 0.7 + c.wobble) * 6;
+  const lat = c.lateral + wob;
+  const tx = p.x + -Math.sin(p.a) * lat, ty = p.y + Math.cos(p.a) * lat;
+  c.x += (tx - c.x) * Math.min(1, 8 * dt);
+  c.y += (ty - c.y) * Math.min(1, 8 * dt);
+  c.a = p.a;
+  c.idx = c.aiIdx;
+}
+
+/* ---------- Checkpoint, lap & tabrakan ---------- */
+function stepProgress(c) {
+  const near = nearestIdx(c.x, c.y, c.idx);
+  // Progres total monotonik (melewati garis start tanpa jatuh ke nol):
+  // akumulasi selisih indeks yang dibungkus, dijaga dari lompatan aneh.
+  let dIdx = (near.idx - c.idx + N) % N;
+  if (dIdx > N / 2) dIdx -= N;
+  if (Math.abs(dIdx) < 60) c.progress += dIdx;
+  c.idx = near.idx; c.dist = near.dist;
+  c.offTrack = near.dist > TRACK_HALF + 6;
+  // Dinding pembatas: tahan posisi di tepi trek + gesekan ringan saat
+  // menyerempet. Arah mobil TIDAK diubah — pemain tetap memegang kendali
+  // penuh dan bisa menyetir kembali ke aspal kapan saja.
+  if (near.dist > TRACK_HALF + 40) {
+    const p = PTS[near.idx];
+    const nx = (c.x - p.x) / Math.max(1, near.dist);
+    const ny = (c.y - p.y) / Math.max(1, near.dist);
+    c.x = p.x + nx * (TRACK_HALF + 40);
+    c.y = p.y + ny * (TRACK_HALF + 40);
+    const movingOut = Math.cos(c.a) * nx + Math.sin(c.a) * ny;
+    if (movingOut > 0) {
+      c.speed *= 0.995;
+      if (c === cars[0] && Math.random() < 0.15) beep(140, 0.08, 0.1);
+    }
+  }
+  // Gerbang: harus dilewati berurutan; gerbang 0 = garis finis
+  const nextGate = GATES[c.gate % 8];
+  let fwd = (near.idx - nextGate + N) % N;
+  if (fwd < 14 || fwd > N - 14) {
+    if (c.gate % 8 === 0) { // melewati garis finis
+      if (c.lap >= TOTAL_LAPS) { finishCar(c); }
+      else {
+        if (c === cars[0]) {
+          const lt = raceTime - lapStart;
+          if (bestLap === null || lt < bestLap) bestLap = lt;
+          lapStart = raceTime; beep(880, 0.25, 0.2); beep(1320, 0.35, 0.15);
+          showMsg("LAP " + (c.lap + 1));
+        }
+        c.lap++;
+      }
+    }
+    c.gate++;
+  }
+}
+function finishCar(c) {
+  if (c.finished) return;
+  c.finished = true; c.finishTime = raceTime;
+  if (c === cars[0]) {
+    raceFinished = true;
+    const lt = raceTime - lapStart;
+    if (bestLap === null || lt < bestLap) bestLap = lt;
+    beep(523, 0.2, 0.2); setTimeout(() => beep(659, 0.2, 0.2), 180);
+    setTimeout(() => beep(784, 0.45, 0.22), 360);
+    setTimeout(showFinish, 900);
+  }
+}
+function collide() {
+  const a = cars[0];
+  if (a.finished) return; // setelah finis, mobil jadi "hantu" — tidak menabrak
+  for (let i = 1; i < cars.length; i++) {
+    const b = cars[i];
+    if (b.finished) continue; // rival yang sudah finis tidak jadi penghalang
+    const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy);
+    if (d < 26 && d > 0.1) {
+      const push = (26 - d) / 2;
+      a.x += (dx / d) * push; a.y += (dy / d) * push;
+      a.speed *= 0.92; b.speed *= 0.98;
+      if (Math.random() < 0.3) beep(140, 0.08, 0.1);
+    }
+  }
+}
+
+/* ---------- Gambar ---------- */
+const decor = [];
+(function seedDecor() {
+  let s = 42; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < 90; i++) decor.push({ x: rnd() * W, y: rnd() * H, r: 1 + rnd() * 2 });
+  for (let i = 0; i < 16; i++) {
+    const x = 20 + rnd() * (W - 40), y = 20 + rnd() * (H - 40);
+    if (nearestIdx(x, y, 0).dist > TRACK_HALF + 70)
+      decor.push({ tree: true, x, y, r: 12 + rnd() * 10 });
+  }
+})();
+function showMsg(t) {
+  const m = document.getElementById("msg");
+  m.textContent = t; m.style.display = "block";
+  setTimeout(() => { m.style.display = "none"; }, 900);
+}
+function fmtTime(t) {
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return m + ":" + s.toFixed(1).padStart(4, "0");
+}
+function ordinal(n) { return n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : n + "th"; }
+
+function drawTrack() {
+  ctx.fillStyle = "#2e7d32"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(0,0,0,.08)";
+  decor.forEach(d => { if (!d.tree) { ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill(); } });
+  // Aspal
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.strokeStyle = "#3a3f4a"; ctx.lineWidth = TRACK_HALF * 2;
+  ctx.beginPath();
+  PTS.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+  ctx.closePath(); ctx.stroke();
+  // Garis tepi
+  ctx.strokeStyle = "#e8e8e8"; ctx.lineWidth = 3;
+  ctx.beginPath();
+  PTS.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+  ctx.closePath(); ctx.stroke();
+  ctx.strokeStyle = "#3a3f4a"; ctx.lineWidth = TRACK_HALF * 2 - 8;
+  ctx.stroke();
+  // Garis tengah putus-putus
+  ctx.strokeStyle = "#ffd34d"; ctx.lineWidth = 3; ctx.setLineDash([18, 22]);
+  ctx.beginPath();
+  PTS.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+  ctx.closePath(); ctx.stroke();
+  ctx.setLineDash([]);
+  // Garis finis kotak-kotak (membentang selebar trek, tegak lurus arah balap)
+  const p0 = PTS[0];
+  ctx.save();
+  ctx.translate(p0.x, p0.y);
+  ctx.rotate(p0.a); // sumbu-x lokal = arah trek, sumbu-y = melintang trek
+  for (let r = -1; r < 2; r++) for (let cI = -4; cI < 4; cI++) {
+    ctx.fillStyle = (r + cI) % 2 === 0 ? "#fff" : "#111";
+    ctx.fillRect(r * 12, cI * 12, 12, 12);
+  }
+  ctx.restore();
+  // Pohon & tribun
+  decor.forEach(d => {
+    if (!d.tree) return;
+    ctx.fillStyle = "#1b5e20";
+    ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill();
+    ctx.fillStyle = "#43a047";
+    ctx.beginPath(); ctx.arc(d.x - 3, d.y - 3, d.r * 0.6, 0, 7); ctx.fill();
+  });
+  ctx.fillStyle = "#8d6e63"; ctx.fillRect(360, 540, 240, 34);
+  ctx.fillStyle = "#ffb02e"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("★ TRIBUN SENJA ★", 480, 561);
+}
+function drawCar(c) {
+  ctx.save();
+  ctx.translate(c.x, c.y); ctx.rotate(c.a);
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillRect(-14, -9, 30, 20);
+  ctx.fillStyle = c.color;
+  ctx.beginPath();
+  ctx.roundRect(-15, -10, 30, 20, 6);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  ctx.fillRect(-2, -8, 9, 16);                    // kaca depan
+  ctx.fillStyle = "#222";
+  ctx.fillRect(8, -8, 4, 4); ctx.fillRect(8, 4, 4, 4); // lampu
+  ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(String(c.i + 1), -8, 4);
+  ctx.restore();
+  if (c === cars[0]) {
+    ctx.strokeStyle = "#ffd34d"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(c.x, c.y, 19, 0, 7); ctx.stroke();
+  }
+}
+function drawMinimap() {
+  const mm = document.getElementById("minimap").getContext("2d");
+  mm.clearRect(0, 0, 150, 96);
+  const sx = 150 / W, sy = 96 / H;
+  mm.strokeStyle = "#e8e8e8"; mm.lineWidth = 4; mm.lineJoin = "round";
+  mm.beginPath();
+  PTS.forEach((p, i) => i ? mm.lineTo(p.x * sx, p.y * sy) : mm.moveTo(p.x * sx, p.y * sy));
+  mm.closePath(); mm.stroke();
+  cars.forEach(c => {
+    mm.fillStyle = c.color;
+    mm.beginPath(); mm.arc(c.x * sx, c.y * sy, c === cars[0] ? 4 : 3, 0, 7); mm.fill();
+  });
+}
+function rankedCars() {
+  // Mobil yang sudah finis diurutkan menurut waktu finis; yang belum finis
+  // menurut progres trek. Jadi rival yang finis duluan tidak bisa disalip
+  // lagi hanya karena progresnya berhenti dihitung.
+  return cars.slice().sort((a, b) => {
+    if (a.finished && b.finished) return a.finishTime - b.finishTime;
+    if (a.finished) return -1;
+    if (b.finished) return 1;
+    return b.progress - a.progress;
+  });
+}
+function updateHUD() {
+  const me = cars[0];
+  document.getElementById("speed").textContent = Math.max(0, Math.round(me.speed * 0.9));
+  document.getElementById("lap").textContent = Math.min(me.lap, TOTAL_LAPS) + "/" + TOTAL_LAPS;
+  const rank = rankedCars().indexOf(me) + 1;
+  document.getElementById("pos").textContent = ordinal(rank);
+  document.getElementById("time").textContent = fmtTime(raceTime);
+  document.getElementById("boost").textContent = Math.round(me.boost) + "%";
+}
+function showFinish() {
+  state = "finished";
+  const me = cars[0];
+  const rank = rankedCars().indexOf(me) + 1;
+  document.getElementById("finishTitle").textContent =
+    rank === 1 ? "🏆 KAMU MENANG!" : "🏁 Balapan Selesai — Posisi " + ordinal(rank);
+  document.getElementById("finishStats").innerHTML =
+    "Posisi akhir: <b>" + ordinal(rank) + " dari 4</b> • Total waktu: <b>" + fmtTime(raceTime) +
+    "</b><br>Lap tercepat: <b>" + (bestLap ? fmtTime(bestLap) : "—") +
+    "</b> • Trek: Sirkuit Senja, 3 lap";
+  document.getElementById("finish").style.display = "flex";
+}
+
+/* ---------- Loop utama ---------- */
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (state === "countdown") {
+    countdown -= dt;
+    const step = Math.ceil(countdown);
+    if (step !== countStep && step > 0) { countStep = step; showMsg(String(step)); beep(440, 0.15, 0.18); }
+    if (countdown <= 0) { state = "racing"; lapStart = 0; showMsg("GO!"); beep(880, 0.4, 0.22); }
+  } else if (state === "racing" && !paused) {
+    raceTime += dt;
+    const boosting = stepPlayer(cars[0], dt);
+    // Rival tetap melaju walau sudah finis (cool-down lap), jadi tidak
+    // berubah jadi penghalang diam di tengah trek.
+    for (let i = 1; i < cars.length; i++) stepAI(cars[i], dt);
+    cars.forEach(c => { if (!c.finished || c === cars[0]) stepProgress(c); });
+    collide();
+    engineSound(cars[0].speed, boosting);
+    updateHUD();
+  }
+  // Partikel
+  particles = particles.filter(p => (p.life -= dt) > 0);
+  drawTrack();
+  particles.forEach(p => {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.flame ? "#ff9d00" : "rgba(255,255,255,.7)";
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  cars.forEach(drawCar);
+  drawMinimap();
+  if (state === "menu" && !cars.length) cars = [0, 1, 2, 3].map(makeCar);
+}
+cars = [0, 1, 2, 3].map(makeCar);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
